@@ -16,7 +16,7 @@
   .card b { display: block; font-size: 20px; color: #fff; }
   .card span { font-size: 11px; letter-spacing: 2px; color: #8fb0c9; text-transform: uppercase; }
   .red b { color: #ff7a6b; } .gold b { color: #f2c14e; }
-  canvas { border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 3px #24425e; cursor: crosshair; max-width: 96vw; }
+  canvas { touch-action: none; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 3px #24425e; cursor: crosshair; max-width: 96vw; }
   #msg { min-height: 26px; margin-top: 10px; font-size: 17px; color: #ffe9b0; text-align: center; }
   #controls { display: flex; gap: 10px; margin-top: 6px; flex-wrap: wrap; justify-content: center; align-items: center; }
   button { background: linear-gradient(180deg,#f2c14e,#d99a26); border: 0; border-radius: 8px; padding: 9px 20px;
@@ -40,7 +40,7 @@
 <canvas id="cv" width="860" height="560"></canvas>
 <div id="msg">Drag back from the stone to aim, release to deliver.</div>
 <div id="controls">
-  <label>Curl <input id="curl" type="range" min="-100" max="100" value="35"> <span id="curlVal">right</span></label>
+  <label>Curl <input id="curl" type="range" min="-100" max="100" value="35"> <span id="curlVal">right 35%</span></label>
   <button id="sweepBtn">🧹 Sweep! (hold / Space)</button>
   <button id="newBtn">New match</button>
 </div>
@@ -62,6 +62,7 @@ const FRICTION = 58;                // px/s^2 deceleration
 const SWEEP_FRICTION = 30;
 
 let stones, turn, endNo, score, hammer, phase, drag, sweep, msgTimer;
+let thrown = { you: 0, rival: 0 };   // stones delivered this end (out-of-bounds stones leave `stones`)
 let brushTrail = [];
 
 function resetMatch() {
@@ -69,14 +70,14 @@ function resetMatch() {
   startEnd();
 }
 function startEnd() {
-  stones = [];
+  stones = []; thrown = { you: 0, rival: 0 };
   turn = hammer === 'you' ? 'rival' : 'you';   // non-hammer throws first
   phase = 'aim'; drag = null; brushTrail = [];
   setMsg((turn === 'you' ? 'Your stone.' : 'Rival to throw…') + ' End ' + endNo + ' of 4.');
   updateHud();
   if (turn === 'rival') setTimeout(aiThrow, 900);
 }
-function stonesLeft(who) { return 4 - stones.filter(s => s.team === who).length; }
+function stonesLeft(who) { return 4 - thrown[who]; }
 function setMsg(t) { document.getElementById('msg').textContent = t; }
 function updateHud() {
   document.getElementById('hEnd').textContent = Math.min(endNo, 4) + ' / 4';
@@ -88,6 +89,7 @@ function updateHud() {
 
 // ---------- throwing ----------
 function throwStone(team, angle, speed, curl) {
+  thrown[team]++;
   stones.push({ team, x: HACK.x, y: HACK.y,
     vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     curl, moving: true, spin: 0 });
@@ -247,7 +249,7 @@ function drawAim() {
   for (let i = 0; i < 90; i++) {
     const sp = Math.hypot(vx, vy); if (sp < 6) break;
     const lat = curl * 26 * Math.max(0, 1 - sp / 520);
-    vx += -vy / sp * lat * 0.05; vy += vx / sp * lat * 0.05;
+    const ovx = vx; vx += -vy / sp * lat * 0.05; vy += ovx / sp * lat * 0.05;
     const ns = Math.max(0, sp - FRICTION * 0.05); vx *= ns / sp; vy *= ns / sp;
     x += vx * 0.05; y += vy * 0.05;
     if (i % 3 === 0) { ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 7); ctx.fill(); }
@@ -291,8 +293,8 @@ cv.addEventListener('pointerdown', e => {
   if (phase === 'over') { resetMatch(); return; }
   if (phase === 'aim' && turn === 'you') drag = pos(e);
 });
-cv.addEventListener('pointermove', e => { if (drag) drag = pos(e); });
-cv.addEventListener('pointerup', e => {
+addEventListener('pointermove', e => { if (drag) drag = pos(e); });
+addEventListener('pointerup', e => {
   if (!drag || phase !== 'aim' || turn !== 'you') { drag = null; return; }
   const p = pos(e), dx = HACK.x - p.x, dy = HACK.y - p.y;
   const power = Math.min(Math.hypot(dx, dy), 260);
@@ -323,7 +325,7 @@ if (new URLSearchParams(location.search).has('demo')) {
     { team: 'you', x: HOUSE.x - 66, y: HOUSE.y + 34, vx: 0, vy: 0, curl: 0, moving: false, spin: 1.2 },
     { team: 'rival', x: HOUSE.x - 120, y: HOUSE.y - 8, vx: 0, vy: 0, curl: 0, moving: false, spin: 0.2 },
   ];
-  score = { you: 2, rival: 1 }; endNo = 3; phase = 'aim'; turn = 'you';
+  score = { you: 2, rival: 1 }; endNo = 3; phase = 'aim'; turn = 'you'; thrown = { you: 2, rival: 2 };
   setMsg('End 3 — your stone, hammer in hand.');
   updateHud();
 } else resetMatch();
