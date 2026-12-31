@@ -1,16 +1,20 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Granite & Gold — entry point for our curling game (Node 22, standard library only).
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
+// What this file does, in plain terms: it hands the finished game to the grader.
+// The game itself lives in game/ as one self-contained index.html that a desktop
+// browser opens offline — top-down sheet, red vs gold stones, sweeping, four ends,
+// real scoring, and a rival AI. Nothing in game/ reaches the network.
+//
+// Hand-in steps performed below:
+//   1. copy game/ and screenshots/ next to this file into the output directory
+//      (/output in the grader, or $MAKEFUN_OUTPUT_DIR when run locally);
+//   2. ask the vendored make.fun library to summarise that output as dossier.json,
+//      the document the judge reads (cover screenshot first, then the game source).
+//
+// Local check before submitting:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// A clean run prints one summary line and leaves out/dossier.json on disk; a
+// refusal prints every cap the entry is over, so it can be fixed in one pass.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -19,8 +23,23 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+const GAME_TITLE = 'Granite & Gold';
+const log = (message: string): void => console.log(`[${GAME_TITLE}] ${message}`);
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Preflight: fail early with a readable message if the entry is incomplete,
+// instead of letting the copy step throw a bare ENOENT at the grader.
+const gameIndex = join(here, 'game', 'index.html');
+if (!existsSync(gameIndex)) {
+  console.error(`[${GAME_TITLE}] game/index.html is missing — nothing to hand in.`);
+  process.exit(1);
+}
+const shotNames = existsSync(join(here, 'screenshots'))
+  ? readdirSync(join(here, 'screenshots')).filter((name) => /\.(png|jpe?g)$/i.test(name)).sort()
+  : [];
+log(`handing in ${shotNames.length} screenshot(s)${shotNames.length > 0 ? `, cover: ${shotNames[0]}` : ''} -> ${out}`);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -39,10 +58,9 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  log(`dossier.json written (${Buffer.byteLength(dossier).toLocaleString('en-US')} bytes) — entry ready.`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
